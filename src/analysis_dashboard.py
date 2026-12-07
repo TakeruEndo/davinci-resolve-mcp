@@ -16431,10 +16431,11 @@ def main() -> None:
     server = make_panel_server(args.host, args.port, Handler)
     # The token rides in the URL fragment: browsers keep fragments client-side,
     # so it never appears in a request line, proxy log, or Referer.
-    url = f"http://{panel_url_host(args.host)}:{args.port}/#token={Handler.token}"
-    # flush: under --no-open the URL (with its token) is the only handle the
-    # operator gets, and a piped/redirected stdout would otherwise hold it back.
-    print(f"DaVinci Resolve MCP: {url}", flush=True)
+    origin = f"http://{panel_url_host(args.host)}:{args.port}/"
+    url = f"{origin}#token={Handler.token}"
+    # The launcher already has the URL. Only a standalone terminal needs it.
+    display_url = url if sys.stdout.isatty() and not os.environ.get(PANEL_TOKEN_ENV) else origin
+    print(f"DaVinci Resolve MCP: {display_url}", flush=True)
     print(f"Project analysis root: {state.project_root}", flush=True)
     threading.Thread(target=_warm_inventory_cache, args=(state.project_root,), daemon=True).start()
     if args.open:

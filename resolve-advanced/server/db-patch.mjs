@@ -18,6 +18,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 import { requireBetterSqlite3 } from './capabilities.mjs';
+import { outputRoots } from './output-root.mjs';
 
 export const DISK_DB_ROOT = path.join(os.homedir(), 'Library/Application Support/Blackmagic Design/DaVinci Resolve/Resolve Disk Database/Resolve Projects');
 
@@ -251,10 +252,40 @@ export function openGuarded(dbPath, { writable = false, table, column } = {}) {
   }
 }
 
-export function backup(dbPath) {
-  const bak = `${dbPath}.bak`;
-  fs.copyFileSync(dbPath, bak);
-  return bak;
+/** Open a scoped legacy write only after creating a validated, private snapshot. */
+export async function openLegacyWrite(dbPath, opts, guard) {
+  requireResolveQuit(opts);
+  const stat = fs.lstatSync(dbPath);
+  if (!stat.isFile() || stat.nlink !== 1) throw new Error('Expected a regular Project.db file.');
+  const source = fs.realpathSync.native(dbPath);
+  const roots = outputRoots();
+  const libraryRoots = DB_ROOTS.map((root) => {
+    try { return fs.realpathSync.native(root); } catch { return null; }
+  }).filter(Boolean);
+  if (![...roots, ...libraryRoots].some((root) => {
+    const relative = path.relative(root, source);
+    return relative && relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+  })) throw new Error('Project.db is outside the Resolve libraries and configured output roots.');
+  if (!roots.length) throw new Error('No configured output root for the Project.db backup.');
+
+  const readonly = openGuarded(source, guard);
+  let backupDir;
+  let backup;
+  try {
+    backupDir = fs.mkdtempSync(path.join(roots[0], 'resolve-project-backup-'));
+    backup = path.join(backupDir, 'Project.db.bak');
+    await readonly.backup(backup);
+  } catch (error) {
+    if (backupDir) fs.rmSync(backupDir, { recursive: true, force: true });
+    throw error;
+  } finally {
+    readonly.close();
+  }
+
+  requireResolveQuit(opts);
+  const current = fs.lstatSync(source);
+  if (current.dev !== stat.dev || current.ino !== stat.ino) throw new Error('Project.db changed during the backup.');
+  return { db: openGuarded(source, { ...guard, writable: true }), backup };
 }
 
 /** Gate every write: the project must be closed (Resolve oversaves an open project). */

@@ -356,7 +356,7 @@ class ProbeRecognises401Test(unittest.TestCase):
             result = mcp_server._control_panel_probe("127.0.0.1", 8765)
         self.assertEqual(result, {"is_dashboard": False, "version": None})
 
-    def test_probe_sends_bearer_when_token_known(self):
+    def test_probe_is_unauthenticated(self):
         captured = {}
 
         def fake_urlopen(req, timeout=None):
@@ -364,8 +364,8 @@ class ProbeRecognises401Test(unittest.TestCase):
             raise OSError("stop here")
 
         with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
-            mcp_server._control_panel_probe("127.0.0.1", 8765, token="abc")
-        self.assertEqual(captured["auth"], "Bearer abc")
+            mcp_server._control_panel_probe("127.0.0.1", 8765)
+        self.assertIsNone(captured["auth"])
 
 
 class PrivateStateTest(unittest.TestCase):

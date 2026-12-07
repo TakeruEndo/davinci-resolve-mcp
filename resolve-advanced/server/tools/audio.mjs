@@ -11,6 +11,8 @@
 
 import { z } from 'zod';
 import { createRequire } from 'node:module';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { requireFfmpeg } from '../capabilities.mjs';
 import { resolveOutputPath } from '../output-root.mjs';
 import { isSafeFileComponent } from '../safe-path.mjs';
@@ -61,7 +63,21 @@ export const audioTool = {
       if (p.opts && p.opts.prefix !== undefined && !isSafeFileComponent(p.opts.prefix)) {
         throw new Error(`opts.prefix ${JSON.stringify(String(p.opts.prefix))} is not a safe file name: use letters, digits, spaces, ".", "_" or "-"`);
       }
-      return fn(p.input, outDir, { ...(p.opts || {}), ...(p.mode !== undefined ? { mode: p.mode } : {}) });
+      await fs.mkdir(outDir, { recursive: true });
+      const staging = await fs.mkdtemp(path.join(outDir, '.split-'));
+      try {
+        const result = await fn(p.input, staging, { ...(p.opts || {}), ...(p.mode !== undefined ? { mode: p.mode } : {}) });
+        const destinations = result.segments.map((segment) => resolveOutputPath(
+          path.join(outDir, path.basename(segment.path)), { field: 'segment output' },
+        ));
+        for (const [index, segment] of result.segments.entries()) {
+          await fs.link(segment.path, destinations[index]);
+          segment.path = destinations[index];
+        }
+        return result;
+      } finally {
+        await fs.rm(staging, { recursive: true, force: true });
+      }
     }
     if (action === 'trim') {
       const p = trimSchema.parse(args);

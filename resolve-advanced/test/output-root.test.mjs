@@ -210,7 +210,7 @@ test('GUARD: tool handlers never write files directly — every write goes throu
 // new writer must be reviewed the same way before it is added here.
 const REVIEWED_LIBRARY_WRITERS = [
   'cdl-io.mjs', // drx.cdl_io: outDir confined by confineLibraryOutputs
-  'db-patch.mjs', // project_db: Project.db backup beside a DB under the Resolve roots
+  'db-patch.mjs', // project_db legacy snapshots use a private directory in the output root
   'drp-node-graph-relayout.mjs', // drp.relayout_node_graphs: outputPath confined in drp.mjs
   'drx-write.mjs', // matchers: outDir confined by confineLibraryOutputs
   'grade-transfer.mjs', // drx.grade_transfer / author_look: outPath confined

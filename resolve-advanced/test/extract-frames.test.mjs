@@ -84,6 +84,21 @@ test('extractFrames writes a PNG from a display-referred source', { skip: !FF },
   assert.ok(fs.statSync(r.frames.A).size > 0, 'PNG has bytes');
 });
 
+test('extractFrames preserves a previously published frame', { skip: !FF }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ef-repeat-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const src = path.join(dir, 'disp.mp4');
+  const outDir = path.join(dir, 'out');
+  makeDisplayClip(src);
+  const clip = { id: 'repeat', source: src };
+  const first = await extractFrames([clip], { outDir });
+  assert.ok(first.frames.repeat);
+  const original = fs.readFileSync(first.frames.repeat);
+  const second = await extractFrames([{ ...clip, at: 0 }], { outDir });
+  assert.equal(second.frames.repeat, undefined);
+  assert.deepEqual(fs.readFileSync(first.frames.repeat), original);
+});
+
 test('extractFrames refuses an untagged (unknown-space) source, then extracts when asserted', { skip: !FF }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ef-'));
   const src = path.join(dir, 'unknown.mp4');

@@ -186,23 +186,21 @@ export async function extractFrames(clips, opts = {}) {
       skipped.push({ id: c.id, reason: 'id is not a safe file name: use letters, digits, spaces, ".", "_" or "-" only' });
       continue;
     }
-    const args = ['-v', 'error', '-i', src, '-vf', `select=eq(n\\,${frameIdx})`, '-vframes', '1', '-y', outPng];
+    const staging = fs.mkdtempSync(path.join(outDir, '.frame-'));
     try {
+      const workingPng = path.join(staging, 'frame.png');
+      const args = ['-v', 'error', '-i', src, '-vf', `select=eq(n\\,${frameIdx})`, '-vframes', '1', '-n', workingPng];
       await runFfmpegToFile(args, ffmpeg);
+      if (!fs.existsSync(workingPng) || !fs.statSync(workingPng).size) {
+        skipped.push({ id: c.id, reason: `extracted 0 bytes (frame ${frameIdx} out of range?)` });
+        continue;
+      }
+      fs.linkSync(workingPng, outPng);
     } catch (e) {
       skipped.push({ id: c.id, reason: `extract failed: ${e.message}` });
       continue;
-    }
-    // Silent-lie guard: assert bytes were actually written.
-    let sz = 0;
-    try {
-      sz = fs.statSync(outPng).size;
-    } catch {
-      sz = 0;
-    }
-    if (!sz) {
-      skipped.push({ id: c.id, reason: `extracted 0 bytes (frame ${frameIdx} out of range?)` });
-      continue;
+    } finally {
+      fs.rmSync(staging, { recursive: true, force: true });
     }
     frames[c.id] = outPng;
     if (assess.transfer === 'smpte2084' || assess.transfer === 'arib-std-b67')

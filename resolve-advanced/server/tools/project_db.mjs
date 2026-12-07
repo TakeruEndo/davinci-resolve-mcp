@@ -21,7 +21,7 @@ import { z } from 'zod';
 import { subtitleDbAction, subtitleSchemas } from '../subtitle-db.mjs';
 import { retimeDbAction, retimeSchemas } from '../retime-db.mjs';
 import { createRequire } from 'node:module';
-import { resolveDbPath as _resolveDbPathRaw, responsiveRoots, openGuarded, backup, requireClosed } from '../db-patch.mjs';
+import { resolveDbPath as _resolveDbPathRaw, responsiveRoots, openGuarded, openLegacyWrite, requireClosed } from '../db-patch.mjs';
 
 // projectName discovery walks library roots that macOS can render UNRESPONSIVE
 // (measured: a hung Lite sandbox container froze every lookup). Probe the
@@ -141,8 +141,7 @@ export const projectDbTool = {
       const p = renameFolderSchema.parse(args);
       requireClosed(p);
       const dbPath = await resolveDbPath(p);
-      const bak = backup(dbPath);
-      const db = openGuarded(dbPath, { writable: true, table: 'Sm2MpFolder', column: 'Name' });
+      const { db, backup: bak } = await openLegacyWrite(dbPath, p, { table: 'Sm2MpFolder', column: 'Name' });
       try {
         const row = selectOne(db, 'Sm2MpFolder', 'Name', p.folder);
         db.prepare('UPDATE Sm2MpFolder SET Name = ? WHERE rowid = ?').run(p.newName, row.rid);
@@ -156,8 +155,7 @@ export const projectDbTool = {
       const p = folderColorSchema.parse(args);
       requireClosed(p);
       const dbPath = await resolveDbPath(p);
-      const bak = backup(dbPath);
-      const db = openGuarded(dbPath, { writable: true, table: 'Sm2MpFolder', column: 'ColorTag' });
+      const { db, backup: bak } = await openLegacyWrite(dbPath, p, { table: 'Sm2MpFolder', column: 'ColorTag' });
       try {
         const row = selectOne(db, 'Sm2MpFolder', 'Name', p.folder);
         db.prepare('UPDATE Sm2MpFolder SET ColorTag = ? WHERE rowid = ?').run(p.color, row.rid);
@@ -181,8 +179,7 @@ export const projectDbTool = {
       requireClosed(p);
       if (p.markIn == null && p.markOut == null) throw new Error('provide markIn and/or markOut');
       const dbPath = await resolveDbPath(p);
-      const bak = backup(dbPath);
-      const db = openGuarded(dbPath, { writable: true, table: 'Sm2MpMedia', column: 'MarkIn' });
+      const { db, backup: bak } = await openLegacyWrite(dbPath, p, { table: 'Sm2MpMedia', column: 'MarkIn' });
       try {
         const row = selectOne(db, 'Sm2MpMedia', 'Name', p.clip);
         if (p.markIn != null) db.prepare('UPDATE Sm2MpMedia SET MarkIn = ? WHERE rowid = ?').run(p.markIn, row.rid);
@@ -200,8 +197,10 @@ export const projectDbTool = {
       const dbPath = await resolveDbPath(p);
       const write = !p.dryRun;
       if (write) requireClosed(p);
-      const bak = write ? backup(dbPath) : null;
-      const db = openGuarded(dbPath, { writable: write, table: 'ListMgt::LmVersion', column: 'HasCorrection' });
+      const guard = { table: 'ListMgt::LmVersion', column: 'HasCorrection' };
+      const { db, backup: bak } = write
+        ? await openLegacyWrite(dbPath, p, guard)
+        : { db: openGuarded(dbPath, guard), backup: null };
       try {
         const rows = db
           .prepare('SELECT "ListMgt::LmVersion_id" AS id, Body FROM "ListMgt::LmVersion" WHERE HasCorrection = 1 AND Body IS NOT NULL')
@@ -316,8 +315,10 @@ export const projectDbTool = {
       const write = !p.dryRun;
       if (write) requireClosed(p);
       const dbPath = await resolveDbPath(p);
-      const bak = write ? backup(dbPath) : null;
-      const db = openGuarded(dbPath, { writable: write, table: 'Sm2TiTrack', column: 'FieldsBlob' });
+      const guard = { table: 'Sm2TiTrack', column: 'FieldsBlob' };
+      const { db, backup: bak } = write
+        ? await openLegacyWrite(dbPath, p, guard)
+        : { db: openGuarded(dbPath, guard), backup: null };
       try {
         const wanted = p.track || 1;
         let seen = 0;
