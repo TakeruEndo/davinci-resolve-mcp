@@ -2,7 +2,7 @@
  * project_db tool — "beyond-the-API" LIVE Project.db patches (Tier-1 plain columns).
  *
  * Closes documented scripting-API gaps by direct SQLite UPDATE. Every write is gated:
- * project must be CLOSED + auto-backup + schema guard + read-back verify (db-patch.mjs).
+ * Resolve must be closed. Writes use schema guards, snapshots, and read-back verification.
  * Uses better-sqlite3 or the node:sqlite fallback.
  *
  * list_folders — read media-pool folders (name + color + lock)
@@ -124,7 +124,7 @@ export const projectDbTool = {
     'check_captions(same selectors, maxCharacters?:24) flags timing gaps/zero lengths/overflow heuristics. Subtitle track defaults to 1. ' +
     'Speed ramps: list_video_items(projectName|projectDb, timeline?) lists video items with their decoded retime; '+
     'set_speed_ramp(projectName|projectDb, itemId | timeline+track?+index?, segments:[{durationFrames, speed, easeFrames?}], allowRetimed?, dryRun?) writes a variable-speed ramp from the clip head (Studio 21 protobuf Sm2TimeMap + Duration; render-verified on 21.0.4.5); easeFrames (frames, or auto) eases the speed point where that segment starts, like Ease In and Out. ' +
-    'New subtitle and speed-ramp writes require Resolve fully QUIT (checked through the process list) and iConfirmProjectClosed:true; dryRun:true previews without writing. Unique SQLite snapshot backup, schema guards, atomic transaction and readback. Readback is not render verification. Uses better-sqlite3 or node:sqlite (Node 22.16+ / 23.8+); automatic Windows/macOS/Linux library discovery.',
+    'Writes require Resolve fully QUIT (checked through the process list) and iConfirmProjectClosed:true. Legacy writes accept a DB in a detected Resolve library or an approved output root, and save the snapshot under the first output root. Subtitle and speed-ramp writes support dryRun:true previews. Uses SQLite snapshots, schema guards and readback. Readback is not render verification. Uses better-sqlite3 or node:sqlite (Node 22.16+ / 23.8+); automatic Windows/macOS/Linux library discovery.',
   async handler({ action, args }) {
     if (Object.hasOwn(subtitleSchemas, action)) return subtitleDbAction(action, args, resolveDbPath);
     if (Object.hasOwn(retimeSchemas, action)) return retimeDbAction(action, args, resolveDbPath);
