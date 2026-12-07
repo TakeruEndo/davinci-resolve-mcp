@@ -310,6 +310,7 @@ export const colorTraceTool = {
       if (p.emitDir) {
         // Batch emitter: the directory is confined; the file names inside it are ours (GHSA-8vh3-54gx-85jp).
         p.emitDir = resolveOutputPath(p.emitDir, { field: 'emitDir', kind: 'dir' });
+        resolveOutputPath(path.join(p.emitDir, 'plan.json'), { field: 'plan output' });
         fs.mkdirSync(p.emitDir, { recursive: true });
       }
       const minConfidence = p.minConfidence ?? 0;
@@ -333,7 +334,8 @@ export const colorTraceTool = {
           if (p.emitDir) {
             // emit a .drx (lossless source-grade pass-through) for ApplyGradeFromDRX onto the target clip.
             const drxPath = path.join(p.emitDir, `trace-${String(i).padStart(4, '0')}.drx`);
-            writeOutputFileSync(drxPath, drxEnvelope(m.src.name, m.src.gradeBody), { overwrite: true });
+            resolveOutputPath(drxPath, { field: 'grade output' });
+            writeOutputFileSync(drxPath, drxEnvelope(m.src.name, m.src.gradeBody));
             gradeApply.drxPath = drxPath;
             gradeApply.applyVia = {
               api: 'timeline_item_color.apply_trace_plan',
@@ -366,7 +368,7 @@ export const colorTraceTool = {
       };
       if (p.emitDir) {
         result.planPath = path.join(p.emitDir, 'plan.json');
-        writeOutputFileSync(result.planPath, JSON.stringify({ kind: 'color_trace.plan', createdAt: new Date().toISOString(), ...result }, null, 2), { overwrite: true });
+        writeOutputFileSync(result.planPath, JSON.stringify({ kind: 'color_trace.plan', createdAt: new Date().toISOString(), ...result }, null, 2));
       }
       return result;
     }

@@ -19869,6 +19869,9 @@ def resolve_control(action: str, params: Optional[Dict[str, Any]] = None) -> Dic
         mode = str(p.get("mode") or "").strip().lower()
         if mode not in {"prompt", "auto", "notify", "never"}:
             return _err("set_mcp_update_policy requires mode: prompt, auto, notify, or never")
+        refusal = _setup_security_refusal({"mode": mode}, {})
+        if refusal:
+            return refusal
         set_update_mode(project_dir, mode, env=_setup_update_env())
         return _ok(**_mcp_update_status_payload())
     elif action == "ignore_mcp_update":
@@ -20565,8 +20568,7 @@ def _pick_dashboard_python(repo_root: str) -> Tuple[str, Optional[str]]:
     return _sys.executable, "sys.executable"
 
 
-def _control_panel_probe(host: str, port: int, timeout: float = 1.5,
-                         token: Optional[str] = None) -> Dict[str, Any]:
+def _control_panel_probe(host: str, port: int, timeout: float = 1.5) -> Dict[str, Any]:
     """Probe a port to see whether a dashboard is listening and what version.
 
     Returns ``{"is_dashboard": bool, "version": Optional[str]}``.
@@ -20583,9 +20585,8 @@ def _control_panel_probe(host: str, port: int, timeout: float = 1.5,
     import urllib.error
     import urllib.request
     url = f"http://{_control_panel_url_host(host)}:{port}/api/boot"
-    headers = {"Authorization": f"Bearer {token}"} if token else {}
     try:
-        req = urllib.request.Request(url, headers=headers)
+        req = urllib.request.Request(url)
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             payload = json.loads(resp.read().decode("utf-8") or "{}")
     except urllib.error.HTTPError as exc:
@@ -20707,9 +20708,12 @@ def _open_control_panel(p: Dict[str, Any]) -> Dict[str, Any]:
     live_version = VERSION
 
     if port_pid is not None and not force_restart:
-        tracked = existing if existing.get("running") else {}
+        tracked = existing if (
+            existing.get("running") and existing.get("pid") == port_pid
+            and existing.get("host") == host and existing.get("port") == port
+        ) else {}
         tracked_token = _control_panel_read_token() if tracked else None
-        probe = _control_panel_probe(host, port, token=tracked_token)
+        probe = _control_panel_probe(host, port)
         url = tracked.get("url") or f"http://{host}:{port}"
         if probe["is_dashboard"]:
             remote_version = probe["version"]
@@ -20812,10 +20816,11 @@ def _open_control_panel(p: Dict[str, Any]) -> Dict[str, Any]:
     child_env["DAVINCI_PANEL_TOKEN"] = panel_token
 
     # Detach so the dashboard outlives this MCP call.
-    log_path = os.path.join(os.path.expanduser("~/Documents/davinci-resolve-mcp-analysis"), ".control_panel.log")
+    from src.utils.private_state import private_state_dir
+    log_path = os.path.join(private_state_dir(), "control-panel.log")
     try:
-        os.makedirs(os.path.dirname(log_path), exist_ok=True)
-        log_handle = open(log_path, "a", encoding="utf-8")
+        flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
+        log_handle = os.fdopen(os.open(log_path, flags, 0o600), "a", encoding="utf-8")
     except OSError:
         log_handle = subprocess.DEVNULL
 
@@ -20844,16 +20849,9 @@ def _open_control_panel(p: Dict[str, Any]) -> Dict[str, Any]:
     for _ in range(40):  # ~4 seconds total
         rc = proc.poll()
         if rc is not None:
-            # Child already exited — capture the tail of the log for diagnostics.
-            tail = ""
-            try:
-                with open(log_path, "r", encoding="utf-8") as handle:
-                    tail = handle.read()[-800:]
-            except OSError:
-                pass
             return _err(
                 f"Control panel child exited (rc={rc}) before serving. "
-                f"Log tail: {tail.strip()!r}",
+                f"Check {log_path} for details.",
             )
         try:
             with socket.create_connection((host, port), timeout=0.25):

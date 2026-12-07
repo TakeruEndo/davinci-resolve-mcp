@@ -98,10 +98,13 @@ class ControlPanelIPv6Loopback(unittest.TestCase):
         self.assertEqual(url.hostname, "::1")
         self.assertEqual(url.port, self.port)
 
+        from urllib.request import Request, urlopen
         token = url.fragment.split("=", 1)[1]
-        # First /api/boot is slow (cold inventory warm-up), so be patient.
-        probe = server._control_panel_probe("::1", self.port, timeout=30, token=token)
-        self.assertTrue(probe["is_dashboard"], probe)
+        request = Request(f"http://{url.netloc}/api/boot", headers={"Authorization": f"Bearer {token}"})
+        # First /api/boot may need to warm the inventory.
+        with urlopen(request, timeout=30) as response:
+            self.assertEqual(response.status, 200)
+
 
 
 class PanelUrlHost(unittest.TestCase):

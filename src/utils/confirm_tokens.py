@@ -214,20 +214,18 @@ class ConfirmTokenStore:
     ) -> Optional[Dict[str, Any]]:
         """Redeem a token.
 
-        Returns None when the call may proceed — which covers three distinct cases:
-        gating is switched off, no token was supplied (the caller is expected to
-        call `issue` in that case), or the token was valid and has now been spent.
-        Returns an error body when a token was supplied but is not good.
+        Returns None only when gating is disabled or a valid token was spent.
+        Callers handle requests for a preview by calling `issue` before redemption.
         """
         if not self.required():
             return None
         supplied = params or {}
-        token = next((supplied.get(key) for key in TOKEN_PARAM_KEYS if supplied.get(key)), None)
-        if not token:
-            return None  # Caller is expected to call issue() in this case.
-        with self.lock:
-            self.gc()
-            rec = self.tokens.pop(token, None)  # one-time use, atomic with gc
+        candidates = [supplied[key] for key in TOKEN_PARAM_KEYS if key in supplied]
+        rec = None
+        if len(candidates) == 1 and isinstance(candidates[0], str) and candidates[0]:
+            with self.lock:
+                self.gc()
+                rec = self.tokens.pop(candidates[0], None)  # one-time use, atomic with gc
         if rec is None:
             return self._err(
                 "confirm_token is invalid, expired, or was issued by a different "

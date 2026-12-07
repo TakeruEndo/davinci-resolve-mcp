@@ -77,7 +77,6 @@ const REVIEWED = new Set([
   'offline-ref-db.mjs: `${dbPath}.bak`', // the caller's own database path
   'offline-ref-db.mjs: `Sm2Timeline-${safeName}.sql`', // sanitised
   'db-patch.mjs: `${dbPath}.subtitle-${Date.now()}-${randomUUID()}.bak`', // the caller's own database path
-  'db-patch.mjs: `${dbPath}.bak`',
   'offline-ref.mjs: `${filePath}.bak`', // the caller's own file
   'tools/drt.mjs: `${projectFolder}/SeqContainer${existingCount + injected + 1}.xml`', // zip entry, not a file
   'tools/drt.mjs: `SeqContainer/${cid}.xml`', // zip entry

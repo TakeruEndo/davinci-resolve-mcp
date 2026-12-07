@@ -204,13 +204,11 @@ test('GUARD: tool handlers never write files directly — every write goes throu
   assert.deepEqual(offenders, [], 'route the write through writeToolOutput/resolveOutputPath (server/output-root.mjs)');
 });
 
-// Library modules that write a path they are given. Each is reached from a
-// tool only with a destination the tool confined first (or, for the DB
-// patchers, a project database under the Resolve roots db-patch enforces). A
-// new writer must be reviewed the same way before it is added here.
+// Library modules matched by RAW_WRITE. Each needs a review of how its tool
+// confines the destination. SQLite snapshots and FFmpeg writes have separate
+// behavioral coverage because they do not use these filesystem methods.
 const REVIEWED_LIBRARY_WRITERS = [
   'cdl-io.mjs', // drx.cdl_io: outDir confined by confineLibraryOutputs
-  'db-patch.mjs', // project_db: Project.db backup beside a DB under the Resolve roots
   'drp-node-graph-relayout.mjs', // drp.relayout_node_graphs: outputPath confined in drp.mjs
   'drx-write.mjs', // matchers: outDir confined by confineLibraryOutputs
   'grade-transfer.mjs', // drx.grade_transfer / author_look: outPath confined
